@@ -396,12 +396,34 @@ async function start(){
  const tabs=[['home','今日事項'],['cust','顧客'],['opp','Opp'],['stock','寄存'],['prog','進度'],['rw','獎勵審核'],['tpl','我的文案']].concat(isAdmin?[['mem','成員審核'],['promo','當月促銷'],['fld','欄位設定'],['cat','產品目錄'],['set','系統設定']]:[]);
  $('#app').innerHTML=`<header><span class="brand">◆ Unfinished跟進系統</span><span>${esc(me.realName)}${isAdmin?' · 管理員':''} <button class="ghost" data-a="refresh" title="重新整理">🔄</button> <button class="ghost" data-a="theme">${curTheme()==='dark'?'☀':'🌙'}</button> <button class="ghost" data-a="out">登出</button></span></header><nav>${tabs.map(t=>`<a data-a="tab" data-id="${t[0]}">${t[1]}</a>`).join('')}</nav><main id="main"></main>`;
  const base=db.collection('customers'),qy=isAdmin?base:base.where('ownerUid','==',me.uid);
- qy.onSnapshot(s=>{custs=s.docs.map(d=>({id:d.id,...d.data()}));autoAdv();if(['home','cust','stock','prog','opp'].includes(tab))redraw();},e=>toast('讀取失敗：'+e.message));
+ qy.onSnapshot(s=>{custs=s.docs.map(d=>({id:d.id,...d.data()}));autoAdv();qsC=1;qsSync();if(['home','cust','stock','prog','opp'].includes(tab))redraw();},e=>toast('讀取失敗：'+e.message));
  const ob=db.collection('opps');(isAdmin?ob:ob.where('ownerUid','==',me.uid)).onSnapshot(s=>{opps=s.docs.map(d=>({id:d.id,...d.data()}));if(['home','opp','prog'].includes(tab))redraw()},e=>toast('Opp 讀取失敗：'+e.message));
- const rb=db.collection('rewards');(isAdmin?rb:rb.where('ownerUid','==',me.uid)).onSnapshot(s=>{rewards=s.docs.map(d=>({id:d.id,...d.data()}));rwErr='';if(tab==='rw')redraw()},e=>{rwErr=e.message;if(tab==='rw')redraw()});
+ const rb=db.collection('rewards');(isAdmin?rb:rb.where('ownerUid','==',me.uid)).onSnapshot(s=>{rewards=s.docs.map(d=>({id:d.id,...d.data()}));qsO=1;qsSync();rwErr='';if(tab==='rw')redraw()},e=>{rwErr=e.message;if(tab==='rw')redraw()});
  if(isAdmin)db.collection('users').onSnapshot(s=>{users=s.docs.map(d=>({id:d.id,...d.data()}));if(tab==='mem'||tab==='home')redraw()});
- draw();pushAuto();touchVisit()}
+ draw();pushAuto();touchVisit();qsInit()}
 const draw=()=>{const ok=['home','cust','opp','stock','prog','rw','tpl'].concat(isAdmin?['mem','promo','fld','cat','set']:[]);if(!ok.includes(tab))tab='home';try{localStorage.setItem('tab',tab)}catch(e){}document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.id===tab));({home:homeView,cust:custView,mem:memView,promo:promoView,opp:oppView,stock:stockView,prog:progView,rw:rwView,tpl:tplView,fld:fldView,cat:catView,set:setView})[tab]()};
+
+ /* ---------- 同步每日任務數據給學習遊戲 ---------- */
+let qsDoc=null,qsT=0,qsLoaded=0,qsC=0,qsO=0,qsLast='';
+const qsCalc=()=>{
+ const t=ymd(new Date()),mine=custs.filter(c=>c.ownerUid===me.uid),mo=opps.filter(o=>o.ownerUid===me.uid),fu=new Set(),op=new Set();
+ mine.forEach(c=>{
+  buysOf(c).forEach(b=>(b.hist||[]).forEach(h=>{if(h.at===t&&h.st!=='skip'&&!h.auto)fu.add(c.id)}));
+  fields.forEach(f=>{if(f.remOn&&(c.fAt||{})[f.id]===t)fu.add(c.id)});
+  Object.values(c.promoSent||{}).forEach(d=>{if(d===t)fu.add(c.id)});
+ });
+ mo.forEach(o=>(o.hist||[]).forEach(h=>{if(h.at===t&&/邀約/.test(h.act||''))op.add(o.id)}));
+ return{t,over:rems(mine).filter(r=>r.df<0).length,fu:fu.size,opp:op.size}};
+function qsSync(){
+ if(!me||!qsLoaded||!qsC||!qsO)return;
+ clearTimeout(qsT);qsT=setTimeout(async()=>{
+  const x=qsCalc(),base=qsDoc&&qsDoc.d===x.t?qsDoc.base:x.over,
+   d={d:x.t,base,over:x.over,fu:x.fu,opp:x.opp,at:Date.now()},sig=JSON.stringify([d.d,d.base,d.over,d.fu,d.opp]);
+  if(sig===qsLast)return;
+  try{await db.collection('questSync').doc(me.uid).set(d);qsDoc=d;qsLast=sig}catch(e){console.warn('questSync',e.message)}
+ },1500)}
+const qsInit=()=>db.collection('questSync').doc(me.uid).get().then(s=>{qsDoc=s.exists?s.data():null;qsLoaded=1;qsSync()}).catch(()=>{qsLoaded=1;qsSync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)qsSync()});
 
 /* ---------- 獎勵審核 ---------- */
 let rewards=[],rwErr='';
