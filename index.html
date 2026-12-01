@@ -403,8 +403,9 @@ async function start(){
  draw();pushAuto();touchVisit();qsInit()}
 const draw=()=>{const ok=['home','cust','opp','stock','prog','rw','tpl'].concat(isAdmin?['mem','promo','fld','cat','set']:[]);if(!ok.includes(tab))tab='home';try{localStorage.setItem('tab',tab)}catch(e){}document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.id===tab));({home:homeView,cust:custView,mem:memView,promo:promoView,opp:oppView,stock:stockView,prog:progView,rw:rwView,tpl:tplView,fld:fldView,cat:catView,set:setView})[tab]()};
 
- /* ---------- 同步每日任務數據給學習遊戲 ---------- */
+/* ---------- 同步每日任務數據給學習遊戲（文件 ID＝Email） ---------- */
 let qsDoc=null,qsT=0,qsLoaded=0,qsC=0,qsO=0,qsLast='';
+const qsK=()=>String((auth.currentUser&&auth.currentUser.email)||(me&&me.email)||'').trim().toLowerCase();
 const qsCalc=()=>{
  const t=ymd(new Date()),mine=custs.filter(c=>c.ownerUid===me.uid),mo=opps.filter(o=>o.ownerUid===me.uid),fu=new Set(),op=new Set();
  mine.forEach(c=>{
@@ -420,9 +421,9 @@ function qsSync(){
   const x=qsCalc(),base=qsDoc&&qsDoc.d===x.t?qsDoc.base:x.over,
    d={d:x.t,base,over:x.over,fu:x.fu,opp:x.opp,at:Date.now()},sig=JSON.stringify([d.d,d.base,d.over,d.fu,d.opp]);
   if(sig===qsLast)return;
-  try{await db.collection('questSync').doc(me.uid).set(d);qsDoc=d;qsLast=sig}catch(e){console.warn('questSync',e.message)}
+  try{await db.collection('questSync').doc(qsK()).set(d);qsDoc=d;qsLast=sig}catch(e){console.warn('questSync',e.message)}
  },1500)}
-const qsInit=()=>db.collection('questSync').doc(me.uid).get().then(s=>{qsDoc=s.exists?s.data():null;qsLoaded=1;qsSync()}).catch(()=>{qsLoaded=1;qsSync()});
+const qsInit=()=>db.collection('questSync').doc(qsK()).get().then(s=>{qsDoc=s.exists?s.data():null;qsLoaded=1;qsSync()}).catch(()=>{qsLoaded=1;qsSync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)qsSync()});
 
 /* ---------- 獎勵審核 ---------- */
